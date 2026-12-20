@@ -375,13 +375,12 @@ function initGalaxyField() {
     return { thread: index % threads.length, t: fieldRandom(), phase: fieldRandom() * Math.PI * 2, rate: .5 + fieldRandom(), size: index % 13 ? .55 + fieldRandom() * .75 : 1.7 + fieldRandom() * 1.1 };
   });
   function resizeField() {
-    fieldWidth = spaceView.clientWidth || window.innerWidth;
-    fieldHeight = spaceView.clientHeight || window.innerHeight;
+    if (!spaceView.clientWidth || !spaceView.clientHeight) return;
+    fieldWidth = spaceView.clientWidth;
+    fieldHeight = spaceView.clientHeight;
     fieldDpr = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.round(fieldWidth * fieldDpr);
     canvas.height = Math.round(fieldHeight * fieldDpr);
-    canvas.style.width = fieldWidth + 'px';
-    canvas.style.height = fieldHeight + 'px';
     context.setTransform(fieldDpr, 0, 0, fieldDpr, 0, 0);
   }
   function pointOnThread(thread, value) {
@@ -432,7 +431,7 @@ function initGalaxyField() {
     window.requestAnimationFrame(frame);
   }
   resizeField();
-  window.addEventListener('resize', resizeField);
+  new ResizeObserver(resizeField).observe(spaceView);
   window.requestAnimationFrame(frame);
 }
 
