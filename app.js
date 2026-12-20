@@ -111,6 +111,10 @@ let randomSeed = 318653;
 let suppressClickUntil = 0;
 let lastSkyHue = null;
 let sphereRadius = 0;
+let backgroundDragX = 0;
+let backgroundDragY = 0;
+let backgroundTargetX = 0;
+let backgroundTargetY = 0;
 let dateEditor;
 let returnToAdminAfterPhoto = false;
 let adminPhotoId = null;
@@ -385,7 +389,7 @@ function initGalaxyField() {
     const x = Math.cos(angle) * thread.rx;
     const y = Math.sin(angle) * thread.ry;
     const tilt = thread.angle + .035 * Math.sin(fieldClock * .00037);
-    return { x: (.5 + x * Math.cos(tilt) - y * Math.sin(tilt)) * fieldWidth, y: (.5 + y * Math.cos(tilt) + x * Math.sin(tilt)) * fieldHeight };
+    return { x: (.5 + x * Math.cos(tilt) - y * Math.sin(tilt)) * fieldWidth + backgroundDragX, y: (.5 + y * Math.cos(tilt) + x * Math.sin(tilt)) * fieldHeight + backgroundDragY };
   }
   function frame(now) {
     const elapsed = Math.min(40, now - lastFieldTime);
@@ -542,6 +546,8 @@ function drawCarousel() {
   const centerX = width / 2;
   const centerY = height * .49;
   const skyHue = Math.round((orientation[0] * 24 + orientation[1] * 32 + orientation[2] * 18) / 4) * 4;
+  spaceView.style.setProperty('--sky-drag-x', backgroundDragX.toFixed(2) + 'px');
+  spaceView.style.setProperty('--sky-drag-y', backgroundDragY.toFixed(2) + 'px');
   if (skyHue !== lastSkyHue) {
     spaceView.style.setProperty('--sky-hue', skyHue + 'deg');
     lastSkyHue = skyHue;
@@ -661,6 +667,9 @@ function drawCarousel() {
 function animateCarousel(now) {
   const elapsed = lastFrameTime ? Math.min(48, now - lastFrameTime) : 16;
   lastFrameTime = now;
+  const backgroundFollow = 1 - Math.exp(-elapsed / (dragging ? 55 : 420));
+  backgroundDragX += (backgroundTargetX - backgroundDragX) * backgroundFollow;
+  backgroundDragY += (backgroundTargetY - backgroundDragY) * backgroundFollow;
   if (!spaceView.hidden) {
     if (!dragging) {
       if (inertiaSpeed > .00001) {
@@ -769,12 +778,18 @@ function setView(view) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     refreshRevealObserver();
   } else {
+    const loader = document.getElementById('wall-loader');
+    if (loader) {
+      loader.hidden = false;
+      loader.classList.remove('is-hidden');
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
     orientation = startOrientation.slice();
     inertiaSpeed = 0;
     zoom = 1;
     applyStageTransform();
     drawCarousel();
+    hideWallLoaderWhenReady();
   }
 }
 
@@ -1153,6 +1168,8 @@ function moveDrag(event) {
   }
   if (!dragMoved) return;
   event.preventDefault();
+  backgroundTargetX = Math.max(-54, Math.min(54, deltaX * .24));
+  backgroundTargetY = Math.max(-42, Math.min(42, deltaY * .24));
   const now = performance.now();
   const previous = dragStart.lastTime || now - 16;
   const elapsed = Math.max(8, now - previous);
@@ -1175,6 +1192,8 @@ function endDrag(event) {
   } else {
     inertiaSpeed = 0;
   }
+  backgroundTargetX = 0;
+  backgroundTargetY = 0;
   if (event && viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
   dragging = false;
   dragMoved = false;
@@ -1201,11 +1220,37 @@ async function initializePhotoWall() {
   }
   currentDate.textContent = accessibleDate(selectedPhoto.date);
   renderSpaceNodes();
+  hideWallLoaderWhenReady();
   populateMonths();
   renderArchive();
   drawCarousel();
   if (adminDialog.open) populateDateEditor();
   window.requestAnimationFrame(animateCarousel);
+}
+
+function hideWallLoaderWhenReady() {
+  const loader = document.getElementById('wall-loader');
+  const center = spaceNodes.find(function (item) { return item.photo.id === selectedPhoto.id; });
+  const image = center && center.button.querySelector('img');
+  if (!loader || !image) {
+    if (loader) loader.classList.add('is-hidden');
+    return;
+  }
+  const minimumDisplay = new Promise(function (resolve) { window.setTimeout(resolve, 420); });
+  const imageReady = typeof image.decode === 'function'
+    ? image.decode().catch(function () {})
+    : new Promise(function (resolve) {
+        if (image.complete) resolve();
+        else {
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
+        }
+      });
+  const fallback = new Promise(function (resolve) { window.setTimeout(resolve, 10000); });
+  Promise.race([Promise.all([minimumDisplay, imageReady]), fallback]).then(function () {
+    loader.classList.add('is-hidden');
+    window.setTimeout(function () { loader.hidden = true; }, 550);
+  });
 }
 
 initializePhotoWall();
