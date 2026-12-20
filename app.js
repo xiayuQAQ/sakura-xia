@@ -110,7 +110,6 @@ let spaceNodes = [];
 let toastTimer;
 let randomSeed = 318653;
 let suppressClickUntil = 0;
-let lastSkyHue = null;
 let sphereRadius = 0;
 let backgroundDragX = 0;
 let backgroundDragY = 0;
@@ -359,75 +358,103 @@ function initGalaxyField() {
   if (!context) return;
   let fieldWidth = 0;
   let fieldHeight = 0;
-  let fieldDpr = 1;
   let fieldClock = 0;
   let lastFieldTime = performance.now();
   let fieldSeed = 77531;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const fieldRandom = function () {
     fieldSeed = (fieldSeed * 1664525 + 1013904223) >>> 0;
     return fieldSeed / 4294967296;
   };
   const threads = [
-    { rx: .58, ry: .245, angle: -.24, alpha: .34 },
-    { rx: .43, ry: .35, angle: .44, alpha: .2 },
-    { rx: .77, ry: .16, angle: .16, alpha: .13 }
+    { rx: .63, ry: .26, angle: -.21, alpha: .26, rate: .13 },
+    { rx: .44, ry: .36, angle: .27, alpha: .24, rate: -.10 },
+    { rx: .68, ry: .22, angle: .12, alpha: .16, rate: .08 }
   ];
-  const stars = Array.from({ length: 190 }, function (_, index) {
-    return { thread: index % threads.length, t: fieldRandom(), phase: fieldRandom() * Math.PI * 2, rate: .5 + fieldRandom(), size: index % 13 ? .55 + fieldRandom() * .75 : 1.7 + fieldRandom() * 1.1 };
+  const stars = Array.from({ length: 470 }, function (_, index) {
+    return {
+      x: fieldRandom(), y: fieldRandom(), phase: fieldRandom() * Math.PI * 2,
+      alpha: .13 + fieldRandom() * .46, size: .65 + fieldRandom() * .65,
+      depth: index % 4 ? .12 : .6, glow: index % 13 === 0, flare: index % 83 === 0
+    };
   });
+  const halo = document.createElement('canvas');
+  halo.width = halo.height = 24;
+  const haloContext = halo.getContext('2d');
+  const glow = haloContext.createRadialGradient(12, 12, 0, 12, 12, 12);
+  glow.addColorStop(0, 'rgba(201,218,255,.95)');
+  glow.addColorStop(.22, 'rgba(160,190,255,.38)');
+  glow.addColorStop(1, 'rgba(147,179,255,0)');
+  haloContext.fillStyle = glow;
+  haloContext.fillRect(0, 0, 24, 24);
+
   function resizeField() {
     if (!spaceView.clientWidth || !spaceView.clientHeight) return;
     fieldWidth = spaceView.clientWidth;
     fieldHeight = spaceView.clientHeight;
-    fieldDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const fieldDpr = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.round(fieldWidth * fieldDpr);
     canvas.height = Math.round(fieldHeight * fieldDpr);
     context.setTransform(fieldDpr, 0, 0, fieldDpr, 0, 0);
   }
-  function pointOnThread(thread, value) {
-    const angle = value * Math.PI * 2 + fieldClock * .00014;
-    const x = Math.cos(angle) * thread.rx;
-    const y = Math.sin(angle) * thread.ry;
-    const tilt = thread.angle + .035 * Math.sin(fieldClock * .00037);
-    return { x: (.5 + x * Math.cos(tilt) - y * Math.sin(tilt)) * fieldWidth + backgroundDragX, y: (.5 + y * Math.cos(tilt) + x * Math.sin(tilt)) * fieldHeight + backgroundDragY };
+  function drawSparkle(x, y, size) {
+    context.drawImage(halo, x - size * 2, y - size * 2, size * 4, size * 4);
+    context.beginPath();
+    for (let tip = 0; tip < 8; tip += 1) {
+      const angle = tip * Math.PI / 4;
+      const radius = tip % 2 ? size * .28 : size;
+      const px = x + Math.cos(angle) * radius * .76;
+      const py = y + Math.sin(angle) * radius;
+      if (tip === 0) context.moveTo(px, py); else context.lineTo(px, py);
+    }
+    context.fill();
   }
   function frame(now) {
     const elapsed = Math.min(40, now - lastFieldTime);
     lastFieldTime = now;
-    if (!spaceView.hidden && !document.hidden) {
-      fieldClock += elapsed;
+    if (fieldWidth && !spaceView.hidden && !document.hidden) {
+      if (!reducedMotion.matches) fieldClock += elapsed / 1000;
+      const dragX = reducedMotion.matches ? 0 : backgroundDragX;
+      const dragY = reducedMotion.matches ? 0 : backgroundDragY;
       context.clearRect(0, 0, fieldWidth, fieldHeight);
-      const hue = 280 + (lastSkyHue || 0);
-      threads.forEach(function (thread) {
-        context.beginPath();
-        for (let index = 0; index <= 120; index += 1) {
-          const point = pointOnThread(thread, index / 120);
-          if (index === 0) context.moveTo(point.x, point.y); else context.lineTo(point.x, point.y);
-        }
-        context.closePath();
-        context.lineWidth = .8;
-        context.strokeStyle = 'hsla(' + (hue + 8) + ',45%,78%,' + thread.alpha + ')';
-        context.stroke();
-      });
+      context.fillStyle = '#e0e7ff';
       stars.forEach(function (star) {
-        const point = pointOnThread(threads[star.thread], star.t);
-        const flicker = .5 + .5 * Math.sin(fieldClock / 1000 * star.rate + star.phase);
-        const alpha = .24 + .64 * flicker * flicker;
-        context.fillStyle = 'hsla(' + (hue + 12) + ',44%,90%,' + alpha + ')';
+        const x = star.x * (fieldWidth + 84) - 42 + dragX * star.depth;
+        const y = star.y * (fieldHeight + 72) - 36 + dragY * star.depth;
+        const flicker = Math.sin(fieldClock * (.6 + star.depth) + star.phase);
+        context.globalAlpha = star.alpha * (.81 + .19 * flicker);
+        if (star.flare) {
+          context.globalAlpha = .67 + .2 * flicker;
+          drawSparkle(x, y, 3.1 + star.size * 1.65 + flicker * .5);
+        } else if (star.glow) {
+          context.drawImage(halo, x - 5, y - 5, 10, 10);
+          context.fillRect(x - .55, y - .55, 1.1, 1.1);
+        } else context.fillRect(x, y, star.size, star.size);
+      });
+      const cx = fieldWidth * .5 + dragX * .68;
+      const cy = fieldHeight * .5 + dragY * .68;
+      const narrow = fieldWidth < 620;
+      context.globalAlpha = 1;
+      context.strokeStyle = '#e3d1b7';
+      context.fillStyle = '#fff0df';
+      context.lineWidth = .85;
+      threads.forEach(function (thread, index) {
+        const rx = fieldWidth * thread.rx * (narrow ? 1.14 : 1);
+        const ry = fieldHeight * thread.ry * (narrow ? .8 : 1);
+        const tilt = thread.angle + .065 * Math.sin(fieldClock * .105 + index) + dragY * .0017;
+        context.globalAlpha = thread.alpha;
         context.beginPath();
-        context.arc(point.x, point.y, star.size, 0, Math.PI * 2);
-        context.fill();
-        if (star.size > 1.6) {
-          context.strokeStyle = 'hsla(' + (hue + 18) + ',45%,86%,' + alpha * .5 + ')';
-          context.lineWidth = .55;
-          context.beginPath();
-          context.moveTo(point.x - 4, point.y);
-          context.lineTo(point.x + 4, point.y);
-          context.moveTo(point.x, point.y - 4);
-          context.lineTo(point.x, point.y + 4);
-          context.stroke();
+        context.ellipse(cx, cy, rx, ry, tilt, 0, Math.PI * 2);
+        context.stroke();
+        for (let star = 0; star < 2; star += 1) {
+          const angle = fieldClock * thread.rate + index * 1.9 + star * 2.3;
+          const x = rx * Math.cos(angle);
+          const y = ry * Math.sin(angle);
+          context.globalAlpha = .58 + .18 * Math.sin(angle * 3);
+          drawSparkle(cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt), star ? 2 : 3);
         }
       });
+      context.globalAlpha = 1;
     }
     window.requestAnimationFrame(frame);
   }
@@ -554,11 +581,6 @@ function drawCarousel() {
   const height = stage.clientHeight || viewport.clientHeight;
   const centerX = width / 2;
   const centerY = height * .49;
-  const skyHue = Math.round((orientation[0] * 24 + orientation[1] * 32 + orientation[2] * 18) / 4) * 4;
-  if (skyHue !== lastSkyHue) {
-    spaceView.style.setProperty('--sky-hue', skyHue + 'deg');
-    lastSkyHue = skyHue;
-  }
   const ordered = spaceNodes.map(function (item, index) {
     const vector = rotateVector([item.x, item.y, item.z], orientation);
     return { item: item, index: index, vector: vector };

@@ -49,7 +49,7 @@ body:not(.archive-mode) .site-header :is(a, button) { pointer-events: auto; }
 .menu-button:hover { background: rgba(244,225,180,.13); border-color: rgba(244,225,180,.45); }
 .menu-button span { width: 3px; height: 3px; border-radius: 50%; background: #f3e5c2; }
 
-.space-view { position: relative; height: 100svh; height: 100dvh; overflow: hidden; isolation: isolate; background: radial-gradient(ellipse at 72% 43%, #1b2a4d 0%, transparent 48%), radial-gradient(ellipse at 18% 78%, #211a38 0%, transparent 42%), #090d1a; }
+.space-view { position: relative; height: 100svh; height: 100dvh; overflow: hidden; isolation: isolate; background: #080d1b; }
 .wall-loader { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 19px; color: #ead9b5; background: radial-gradient(ellipse at center, rgba(24,31,58,.78), rgba(8,12,25,.94) 62%); opacity: 1; transition: opacity .5s ease, visibility .5s ease; }
 .wall-loader.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
 .wall-loader-orbit { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid rgba(233,203,142,.25); border-radius: 50%; animation: loader-turn 1.8s linear infinite; }
@@ -58,25 +58,27 @@ body:not(.archive-mode) .site-header :is(a, button) { pointer-events: auto; }
 .wall-loader-label { font-size: 12px; letter-spacing: .18em; animation: loader-breathe 1.6s ease-in-out infinite alternate; }
 @keyframes loader-turn { to { transform: rotate(360deg); } }
 @keyframes loader-breathe { from { opacity: .55; } to { opacity: 1; } }
-#galaxy-field { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .82; mix-blend-mode: screen; }
-.space-view::before, .space-view::after { position: absolute; z-index: -1; inset: -48px; content: ''; pointer-events: none; }
-.space-view::before { inset: -25%; opacity: .86; background-image: radial-gradient(1px 1px at 8% 18%, #d9d7ff 55%, transparent 100%), radial-gradient(1.5px 1.5px at 23% 67%, #fff 55%, transparent 100%), radial-gradient(1px 1px at 38% 12%, #aab9ff 55%, transparent 100%), radial-gradient(1px 1px at 53% 78%, #fff 55%, transparent 100%), radial-gradient(1.5px 1.5px at 68% 23%, #e3d7ff 55%, transparent 100%), radial-gradient(1px 1px at 84% 56%, #fff 55%, transparent 100%), radial-gradient(1px 1px at 95% 10%, #d2d4ff 55%, transparent 100%), radial-gradient(1px 1px at 14% 43%, #f7ddff 55%, transparent 100%), radial-gradient(2px 2px at 77% 82%, #fff 55%, transparent 100%), radial-gradient(1px 1px at 46% 37%, #c6dcff 55%, transparent 100%), radial-gradient(1.5px 1.5px at 91% 72%, #f3d8ff 55%, transparent 100%), radial-gradient(1px 1px at 31% 91%, #fff 55%, transparent 100%); background-size: 250px 180px, 320px 230px, 420px 260px, 310px 330px, 480px 220px, 350px 280px, 520px 280px, 390px 270px, 610px 410px, 460px 350px, 570px 300px, 330px 430px; translate: var(--sky-drag-x, 0px) var(--sky-drag-y, 0px); animation: stars-drift 94s ease-in-out infinite alternate, stars-twinkle 7s ease-in-out infinite alternate; filter: hue-rotate(var(--sky-hue,0deg)); transition: filter .65s ease; will-change: translate, opacity, filter; }
-.space-view::after { opacity: .62; translate: calc(var(--sky-drag-x, 0px) * .75) calc(var(--sky-drag-y, 0px) * .75); background: radial-gradient(ellipse at 15% 78%, rgba(186,122,219,.42), transparent 42%), radial-gradient(ellipse at 85% 45%, rgba(83,134,230,.38), transparent 46%), radial-gradient(ellipse at 55% 12%, rgba(232,159,211,.2), transparent 38%); animation: nebula-breathe 16s ease-in-out infinite alternate; filter: hue-rotate(var(--sky-hue,0deg)); transition: filter .65s ease; will-change: translate, opacity, filter; }
-.space-glow { position: absolute; z-index: -1; top: 18%; left: 62%; width: 86vw; height: 68vh; max-height: 780px; translate: calc(var(--sky-drag-x, 0px) * .5) calc(var(--sky-drag-y, 0px) * .5); transform: translateX(-50%); border-radius: 50%; background: radial-gradient(ellipse, rgba(111,132,230,.42), rgba(151,113,210,.12) 42%, transparent 70%); filter: hue-rotate(var(--sky-hue,0deg)) blur(42px); transition: filter .65s ease; animation: glow-drift 20s ease-in-out infinite alternate; will-change: translate; }
-.orbit { position: absolute; z-index: 0; top: 51%; left: 50%; width: min(1120px, 88vw); height: 390px; border: 1px solid rgba(200,212,255,.14); border-radius: 50%; translate: calc(var(--sky-drag-x, 0px) * .34) calc(var(--sky-drag-y, 0px) * .34); transform: translate(-50%,-50%) rotate(-9deg); pointer-events: none; will-change: translate; }
-.orbit-two { width: min(1250px, 98vw); height: 270px; transform: translate(-50%,-50%) rotate(7deg); border-color: rgba(194,179,232,.12); }
-.orbit-three { width: min(990px, 82vw); height: 490px; transform: translate(-50%,-50%) rotate(12deg); border-color: rgba(165,191,244,.07); }
-.orbit-one { animation: orbit-one 48s linear infinite; }
-.orbit-two { animation: orbit-two 64s linear infinite; }
-.orbit-three { animation: orbit-three 82s linear infinite; }
-.orbit::after { position: absolute; top: -3px; left: 49%; width: 5px; height: 5px; border-radius: 50%; background: #f2e3c0; box-shadow: 0 0 12px 3px rgba(242,227,192,.55); content: ''; }
-@keyframes stars-drift { from { transform: translate3d(-1.2%,-.8%,0); } to { transform: translate3d(1.2%,.8%,0); } }
-@keyframes stars-twinkle { from { opacity: .62; } to { opacity: .98; } }
-@keyframes nebula-breathe { from { opacity: .48; } to { opacity: .76; } }
-@keyframes glow-drift { from { transform: translate(-54%,-2%) scale(.92); opacity: .55; } to { transform: translate(-47%,3%) scale(1.08); opacity: .9; } }
-@keyframes orbit-one { from { transform: translate(-50%,-50%) rotate(-9deg); opacity: .68; } 50% { opacity: .95; } to { transform: translate(-50%,-50%) rotate(351deg); opacity: .68; } }
-@keyframes orbit-two { from { transform: translate(-50%,-50%) rotate(7deg); } to { transform: translate(-50%,-50%) rotate(367deg); } }
-@keyframes orbit-three { from { transform: translate(-50%,-50%) rotate(12deg); opacity: .5; } 50% { opacity: .8; } to { transform: translate(-50%,-50%) rotate(372deg); opacity: .5; } }
+#galaxy-field { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.space-glow {
+  position: absolute; z-index: -2; inset: -72px; pointer-events: none;
+  background:
+    radial-gradient(ellipse 42% 32% at 75% 34%, rgba(86,120,207,.83), transparent 100%),
+    radial-gradient(ellipse 45% 36% at 26% 64%, rgba(137,81,152,.72), transparent 100%),
+    radial-gradient(ellipse 52% 43% at 50% 49%, #282d52, transparent 100%);
+  translate: calc(var(--sky-drag-x, 0px) * .32) calc(var(--sky-drag-y, 0px) * .32);
+  animation: nebula-breathe 22s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+.space-view::after {
+  position: absolute; z-index: -1; inset: 0; content: ''; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 50%, transparent 39%, rgba(6,9,21,.55) 100%),
+    repeating-linear-gradient(0deg, rgba(7,11,30,.09) 0 1px, transparent 1px 3px);
+}
+@keyframes nebula-breathe {
+  from { transform: translate3d(-1.1%,.7%,0) scale(1); opacity: .9; }
+  to { transform: translate3d(1.1%,-.7%,0) scale(1.06); opacity: 1; }
+}
 .space-viewport { position: absolute; z-index: 2; inset: 0; mask-image: linear-gradient(transparent, #000 7%, #000 93%, transparent); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; overscroll-behavior: none; cursor: grab; }
 .space-viewport.is-dragging { cursor: grabbing; }
 .space-stage { position: absolute; inset: 0; width: 100%; height: 100%; transform: scale(1); transform-origin: center; will-change: transform; transition: transform .7s var(--ease); }
@@ -253,8 +255,6 @@ body:not(.archive-mode) .wall-heading { display: none; }
   .space-stage { transform: scale(1); }
   .wall-heading { top: 94px; left: 21px; }
   .wall-heading h1 { font-size: 22px; }
-  .orbit { height: 300px; }
-  .orbit-two { height: 220px; }
   .current-date { bottom: 26px; left: 16px; gap: 8px; transform: none; }
   .current-date span { width: 18px; }
   .current-date time { font-size: 11px; }
@@ -291,4 +291,5 @@ body:not(.archive-mode) .wall-heading { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .space-glow { animation: none; translate: none; }
 }
