@@ -58,6 +58,7 @@ let photos = localPhotoFiles.map(function (file, index) {
     id: 'local-photo-' + String(index + 1).padStart(2, '0'),
     src: source,
     thumb: './thumbnails/' + encodeURIComponent(file) + '.jpg',
+    globeThumb: './globe-thumbnails/' + encodeURIComponent(file) + '.jpg',
     date: dateText,
     title: file.replace(/\.[^.]+$/, '').replace(/_/g, ' '),
     ratio: 'landscape'
@@ -435,29 +436,24 @@ function initGalaxyField() {
   window.requestAnimationFrame(frame);
 }
 
-function setPhotoThumbnail(image, photo) {
-  image.onerror = photo.thumb === photo.src ? null : function () {
-    image.onerror = null;
-    image.src = photo.src;
+function setPhotoThumbnail(image, photo, source = photo.thumb) {
+  image.onerror = source === photo.src ? null : function () {
+    setPhotoThumbnail(image, photo, source === photo.thumb ? photo.src : photo.thumb);
   };
-  image.src = photo.thumb;
+  image.src = source;
 }
 
-function makePhotoButton(photo, extraClass, isCover) {
+function makePhotoButton(photo, image) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = extraClass;
+  button.className = 'space-photo';
   button.setAttribute('aria-label', '打开照片 ' + photo.date);
   button.dataset.photoId = photo.id;
   button.dataset.date = photo.date;
   const inner = document.createElement('span');
   inner.className = 'photo-inner';
-  const image = document.createElement('img');
   image.alt = photo.title;
-  image.loading = isCover ? 'eager' : 'lazy';
-  if (isCover) image.fetchPriority = 'high';
   image.draggable = false;
-  setPhotoThumbnail(image, photo);
   const date = document.createElement('span');
   date.className = 'node-date';
   date.textContent = photo.date.slice(5).replace('-', ' / ');
@@ -531,7 +527,8 @@ function renderSpaceNodes() {
   lastCenterIndex = -1;
   spaceNodes = [];
   shown.forEach(function (photo, index) {
-    const button = makePhotoButton(photo, 'space-photo', index === 0);
+    const image = document.createElement('img');
+    const button = makePhotoButton(photo, image);
     const ratio = photo.ratio === 'portrait' ? .5625 : photo.ratio === 'square' ? 1 : 1.7778;
     const point = spherePoints[index];
     const globeSize = .9 + seededRandom() * .2;
@@ -540,7 +537,11 @@ function renderSpaceNodes() {
     button.style.width = width + 'px';
     button.style.height = width / ratio + 'px';
     nodes.appendChild(button);
-    spaceNodes.push({ button: button, photo: photo, x: point.x, y: point.y, z: point.z, ratio: ratio, globeSize: globeSize, cardAngle: angle, width: width, height: width / ratio, fit: 1, fitTime: 0, renderX: NaN, renderY: NaN, renderScale: NaN, renderOpacity: NaN, renderAngle: NaN });
+    spaceNodes.push({ button: button, image: image, photo: photo, x: point.x, y: point.y, z: point.z, ratio: ratio, globeSize: globeSize, cardAngle: angle, width: width, height: width / ratio, fit: 1, fitTime: 0, renderX: NaN, renderY: NaN, renderScale: NaN, renderOpacity: NaN, renderAngle: NaN });
+    if (index === 0) {
+      image.fetchPriority = 'high';
+      setPhotoThumbnail(image, photo, photo.globeThumb);
+    }
   });
   window.requestAnimationFrame(function () {
     spaceNodes.forEach(function (item) { item.button.classList.add('is-ready'); });
@@ -617,6 +618,17 @@ function drawCarousel() {
     }
     projected[entry.index] = point;
   });
+
+  // Only queue cards near the front, in depth order. Recheck after each drag.
+  let freeImageSlots = 5 - spaceNodes.filter(function (item) { return !item.image.complete; }).length;
+  for (const entry of ordered) {
+    if (freeImageSlots <= 0) break;
+    const { image, photo } = entry.item;
+    if (image.hasAttribute('src') || projected[entry.index].opacity < .12) continue;
+    image.decoding = 'async';
+    setPhotoThumbnail(image, photo, photo.globeThumb);
+    freeImageSlots -= 1;
+  }
 
   const nearestIndex = ordered.length ? ordered[0].index : -1;
   const now = performance.now();
@@ -699,6 +711,7 @@ function animateCarousel(now) {
 
 function renderArchive() {
   archiveGrid.replaceChildren();
+  if (archiveView.hidden) return;
   photos.forEach(function (photo, index) {
     const card = document.createElement('button');
     card.type = 'button';
@@ -788,7 +801,8 @@ function setView(view) {
   document.body.classList.toggle('archive-mode', archive);
   if (archive) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    refreshRevealObserver();
+    if (archiveGrid.childElementCount) refreshRevealObserver();
+    else renderArchive();
   } else {
     window.scrollTo({ top: 0, behavior: 'instant' });
     orientation = startOrientation.slice();
