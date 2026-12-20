@@ -366,9 +366,9 @@ function initGalaxyField() {
     return fieldSeed / 4294967296;
   };
   const threads = [
-    { rx: .63, ry: .26, angle: -.21, alpha: .26, rate: .13 },
-    { rx: .44, ry: .36, angle: .27, alpha: .24, rate: -.10 },
-    { rx: .68, ry: .22, angle: .12, alpha: .16, rate: .08 }
+    { rx: .63, ry: .26, angle: -.21, alpha: .24, rate: .14 },
+    { rx: .44, ry: .36, angle: .27, alpha: .2, rate: -.11 },
+    { rx: .68, ry: .22, angle: .12, alpha: .14, rate: .09 }
   ];
   const stars = Array.from({ length: 300 }, function (_, index) {
     return {
@@ -377,11 +377,14 @@ function initGalaxyField() {
       depth: index % 4 ? .12 : .6, glow: index % 12 === 0, flare: index % 67 === 0
     };
   });
-  const orbitingStars = Array.from({ length: 190 }, function (_, index) {
-    return {
-      thread: index % threads.length, t: fieldRandom(), phase: fieldRandom() * Math.PI * 2,
-      rate: .035 + fieldRandom() * .07, size: index % 13 ? .6 + fieldRandom() * .7 : 1.8 + fieldRandom()
-    };
+  threads.forEach(function (thread, index) {
+    thread.stars = Array.from({ length: index === 0 ? 64 : 63 }, function (_, star) {
+      return {
+        angle: fieldRandom() * Math.PI * 2,
+        phase: fieldRandom() * Math.PI * 2,
+        size: star % 13 ? .7 + fieldRandom() * .8 : 1.8 + fieldRandom()
+      };
+    });
   });
   const halo = document.createElement('canvas');
   halo.width = halo.height = 24;
@@ -436,22 +439,6 @@ function initGalaxyField() {
           context.fillRect(x - .55, y - .55, 1.1, 1.1);
         } else context.fillRect(x, y, star.size, star.size);
       });
-      orbitingStars.forEach(function (star) {
-        const thread = threads[star.thread];
-        const angle = star.t * Math.PI * 2 + fieldClock * star.rate;
-        const x = Math.cos(angle) * fieldWidth * thread.rx;
-        const y = Math.sin(angle) * fieldHeight * thread.ry;
-        const tilt = thread.angle + .045 * Math.sin(fieldClock * .12 + star.thread);
-        const screenX = fieldWidth * .5 + dragX * .68 + x * Math.cos(tilt) - y * Math.sin(tilt);
-        const screenY = fieldHeight * .5 + dragY * .68 + y * Math.cos(tilt) + x * Math.sin(tilt);
-        context.globalAlpha = .3 + .5 * (.5 + .5 * Math.sin(fieldClock * .9 + star.phase));
-        if (star.size > 1.7) drawSparkle(screenX, screenY, star.size * 1.15);
-        else {
-          context.beginPath();
-          context.arc(screenX, screenY, star.size, 0, Math.PI * 2);
-          context.fill();
-        }
-      });
       const cx = fieldWidth * .5 + dragX * .68;
       const cy = fieldHeight * .5 + dragY * .68;
       const narrow = fieldWidth < 620;
@@ -467,13 +454,19 @@ function initGalaxyField() {
         context.beginPath();
         context.ellipse(cx, cy, rx, ry, tilt, 0, Math.PI * 2);
         context.stroke();
-        for (let star = 0; star < 2; star += 1) {
-          const angle = fieldClock * thread.rate + index * 1.9 + star * 2.3;
+        const cosTilt = Math.cos(tilt);
+        const sinTilt = Math.sin(tilt);
+        thread.stars.forEach(function (star) {
+          const angle = star.angle + fieldClock * thread.rate;
           const x = rx * Math.cos(angle);
           const y = ry * Math.sin(angle);
-          context.globalAlpha = .58 + .18 * Math.sin(angle * 3);
-          drawSparkle(cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt), star ? 2 : 3);
-        }
+          const screenX = cx + x * cosTilt - y * sinTilt;
+          const screenY = cy + x * sinTilt + y * cosTilt;
+          const twinkle = Math.sin(fieldClock * .9 + star.phase);
+          context.globalAlpha = star.size > 1.7 ? .62 + .24 * twinkle : .36 + .19 * twinkle;
+          if (star.size > 1.7) drawSparkle(screenX, screenY, star.size * 1.15);
+          else context.fillRect(screenX - star.size / 2, screenY - star.size / 2, star.size, star.size);
+        });
       });
       context.globalAlpha = 1;
     }
