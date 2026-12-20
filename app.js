@@ -86,14 +86,22 @@ const archiveView = document.getElementById('archive-view');
 const spaceView = document.getElementById('space-view');
 const archiveGrid = document.getElementById('archive-grid');
 const monthFilter = document.getElementById('month-filter');
+const monthOptions = document.getElementById('month-options');
+const monthFilterLabel = document.getElementById('month-filter-label');
 const photoCount = document.getElementById('photo-count');
 const photoDialog = document.getElementById('photo-dialog');
+const dialogImage = document.getElementById('dialog-image');
 const adminDialog = document.getElementById('admin-dialog');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let archiveMonth = 'all';
+let photoEntrance;
 let selectedPhoto = photos.find(function (photo) { return photo.src.endsWith('Image_1769189408182_666.png'); }) || photos[0];
 let dialogPhotoIndex = 0;
 let orientation = [0, 0, 0, 1];
 let startOrientation = [0, 0, 0, 1];
 let zoom = 1;
+let viewReset = null;
+let holdStartViewUntil = 0;
 let dragging = false;
 let dragMoved = false;
 let dragVector = null;
@@ -335,6 +343,18 @@ function quaternionFromAxisAngle(axis, angle) {
   return [axis[0] * sin, axis[1] * sin, axis[2] * sin, Math.cos(half)];
 }
 
+function interpolateOrientation(from, to, progress) {
+  const dot = dotVector(from, to);
+  const target = dot < 0 ? to.map(function (value) { return -value; }) : to;
+  const angle = Math.acos(Math.min(1, Math.abs(dot)));
+  if (angle < .001) {
+    return normalizeVector(from.map(function (value, index) { return value + (target[index] - value) * progress; }));
+  }
+  const a = Math.sin((1 - progress) * angle) / Math.sin(angle);
+  const b = Math.sin(progress * angle) / Math.sin(angle);
+  return from.map(function (value, index) { return a * value + b * target[index]; });
+}
+
 function smoothstep(start, end, value) {
   const t = Math.max(0, Math.min(1, (value - start) / (end - start)));
   return t * t * (3 - 2 * t);
@@ -360,7 +380,6 @@ function initGalaxyField() {
   let fieldClock = 0;
   let lastFieldTime = performance.now();
   let fieldSeed = 77531;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const fieldRandom = function () {
     fieldSeed = (fieldSeed * 1664525 + 1013904223) >>> 0;
     return fieldSeed / 4294967296;
@@ -514,7 +533,7 @@ function makePhotoButton(photo, image) {
       event.stopPropagation();
       return;
     }
-    openPhoto(photo);
+    openPhoto(photo, image);
   });
   return button;
 }
@@ -561,6 +580,7 @@ function renderSpaceNodes() {
     spherePoints.push({ x: Math.cos(angle) * radius, y: y, z: Math.sin(angle) * radius });
   }
   sphereRadius = Math.sqrt(Math.max(12, shown.length) / 88);
+  cancelViewReset();
   orientation = [0, 0, 0, 1];
   startOrientation = [0, 0, 0, 1];
   inertiaSpeed = 0;
@@ -732,12 +752,23 @@ function animateCarousel(now) {
       spaceView.style.setProperty('--sky-drag-x', backgroundDragX.toFixed(2) + 'px');
       spaceView.style.setProperty('--sky-drag-y', backgroundDragY.toFixed(2) + 'px');
     }
-    if (!dragging) {
+    if (viewReset) {
+      const progress = Math.max(0, Math.min(1, (now - viewReset.start) / 680));
+      const eased = smoothstep(0, 1, progress);
+      orientation = interpolateOrientation(viewReset.orientation, startOrientation, eased);
+      zoom = viewReset.zoom + (1 - viewReset.zoom) * eased;
+      applyStageTransform();
+      if (progress === 1) {
+        orientation = startOrientation.slice();
+        cancelViewReset();
+        holdStartViewUntil = now + 900;
+      }
+    } else if (!dragging && !photoDialog.open && !adminDialog.open) {
       if (inertiaSpeed > .00001) {
         const angle = inertiaSpeed * elapsed / 2;
         orientation = multiplyQuaternion(quaternionFromAxisAngle(inertiaAxis, angle), orientation);
         inertiaSpeed *= Math.exp(-elapsed / 155);
-      } else if (!hoveredPhotoId && !document.hidden) {
+      } else if (!hoveredPhotoId && !document.hidden && now >= holdStartViewUntil) {
         orientation = multiplyQuaternion(quaternionFromAxisAngle([0, 1, 0], elapsed * .000014), orientation);
       }
     }
@@ -754,6 +785,7 @@ function renderArchive() {
     card.type = 'button';
     card.className = 'archive-card';
     card.dataset.month = photo.date.slice(0, 7);
+    card.hidden = archiveMonth !== 'all' && card.dataset.month !== archiveMonth;
     card.setAttribute('aria-label', '查看 ' + photo.date + ' 的照片：' + photo.title);
     const minHeight = photo.ratio === 'portrait' ? 270 : (photo.ratio === 'square' ? 210 : 148);
     const image = document.createElement('img');
@@ -801,15 +833,24 @@ function refreshRevealObserver() {
 }
 
 function populateMonths() {
-  monthFilter.querySelectorAll('option:not([value="all"])').forEach(function (option) { option.remove(); });
   const values = Array.from(new Set(photos.map(function (photo) { return photo.date.slice(0, 7); }))).sort().reverse();
-  values.forEach(function (value) {
-    const option = document.createElement('option');
+  if (!values.includes(archiveMonth)) archiveMonth = 'all';
+  monthOptions.replaceChildren();
+  ['all'].concat(values).forEach(function (value) {
+    const option = document.createElement('button');
     const parts = value.split('-');
-    option.value = value;
-    option.textContent = parts[0] + '年 ' + Number(parts[1]) + '月';
-    monthFilter.appendChild(option);
+    option.type = 'button';
+    option.dataset.month = value;
+    option.textContent = value === 'all' ? '全部月份' : parts[0] + '年 ' + Number(parts[1]) + '月';
+    option.setAttribute('aria-pressed', String(value === archiveMonth));
+    if (value === archiveMonth) monthFilterLabel.textContent = option.textContent;
+    monthOptions.appendChild(option);
   });
+}
+
+function setMonthOptionsOpen(open) {
+  monthFilter.setAttribute('aria-expanded', String(open));
+  monthOptions.inert = !open;
 }
 
 function updateArchiveCount() {
@@ -837,41 +878,86 @@ function setView(view) {
   archiveView.hidden = !archive;
   document.body.classList.toggle('archive-mode', archive);
   if (archive) {
+    cancelViewReset();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (archiveGrid.childElementCount) refreshRevealObserver();
     else renderArchive();
   } else {
+    setMonthOptionsOpen(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
+    resetSpaceView();
+    if (!reducedMotion.matches) viewport.animate([{ opacity: .38 }, { opacity: 1 }], { duration: 340, easing: 'ease-out' });
+  }
+}
+
+function resetSpaceView() {
+  inertiaSpeed = 0;
+  if (reducedMotion.matches) {
+    cancelViewReset();
     orientation = startOrientation.slice();
-    inertiaSpeed = 0;
     zoom = 1;
+    holdStartViewUntil = performance.now() + 900;
     applyStageTransform();
     drawCarousel();
+    return;
   }
+  viewReset = { start: performance.now(), orientation: orientation.slice(), zoom: zoom };
+  stage.classList.add('is-resetting');
+}
+
+function cancelViewReset() {
+  viewReset = null;
+  stage.classList.remove('is-resetting');
 }
 
 function applyStageTransform() {
   stage.style.transform = 'scale(' + zoom + ')';
 }
 
-function openPhoto(photo) {
+function openPhoto(photo, sourceImage) {
+  const from = sourceImage && sourceImage.naturalWidth && !reducedMotion.matches
+    ? sourceImage.getBoundingClientRect() : null;
+  const thumb = from && from.width > 0 ? (sourceImage.currentSrc || sourceImage.src) : '';
   const index = photos.findIndex(function (item) { return item.id === photo.id; });
   dialogPhotoIndex = Math.max(0, index);
-  updatePhotoDialog();
+  if (photoEntrance) photoEntrance.cancel();
+  photoDialog.classList.toggle('from-space', Boolean(thumb));
+  dialogImage.style.removeProperty('--photo-ratio');
+  if (thumb) dialogImage.style.setProperty('--photo-ratio', sourceImage.naturalWidth / sourceImage.naturalHeight);
+  updatePhotoDialog(thumb);
   if (!photoDialog.open) photoDialog.showModal();
+  if (!thumb) return;
+
+  const to = dialogImage.getBoundingClientRect();
+  const x = from.left - to.left + (from.width - to.width) / 2;
+  const y = from.top - to.top + (from.height - to.height) / 2;
+  if (to.width > 0 && to.height > 0) {
+    photoEntrance = dialogImage.animate([
+      { transform: 'translate(' + x + 'px,' + y + 'px) scale(' + from.width / to.width + ',' + from.height / to.height + ')' },
+      { transform: 'none' }
+    ], { duration: 460, easing: 'cubic-bezier(.22,.75,.2,1)' });
+  }
+  const original = new Image();
+  original.onload = function () {
+    if (photoDialog.open && dialogPhotoIndex === index && dialogImage.getAttribute('src') === thumb) dialogImage.src = photo.src;
+  };
+  original.src = photo.src;
 }
 
-function updatePhotoDialog() {
+function updatePhotoDialog(preview) {
   const photo = photos[dialogPhotoIndex];
   if (!photo) return;
-  document.getElementById('dialog-image').src = photo.src;
-  document.getElementById('dialog-image').alt = photo.title;
+  dialogImage.src = preview || photo.src;
+  dialogImage.alt = photo.title;
   document.getElementById('dialog-date').textContent = accessibleDate(photo.date);
   document.getElementById('dialog-title').textContent = photo.title;
   document.getElementById('dialog-index').textContent = String(dialogPhotoIndex + 1).padStart(2, '0') + ' / ' + String(photos.length).padStart(2, '0');
 }
 
 function stepDialog(direction) {
+  if (photoEntrance) photoEntrance.cancel();
+  photoDialog.classList.remove('from-space');
+  dialogImage.style.removeProperty('--photo-ratio');
   dialogPhotoIndex = (dialogPhotoIndex + direction + photos.length) % photos.length;
   updatePhotoDialog();
 }
@@ -957,8 +1043,8 @@ async function confirmLocalPhotos() {
     const addedPhotos = persisted.records.map(photoFromLibraryRecord);
     photos = addedPhotos.concat(photos);
     renderSpaceNodes();
+    archiveMonth = 'all';
     populateMonths();
-    monthFilter.value = 'all';
     renderArchive();
     if (adminDialog.open) populateDateEditor();
     pendingUploadFiles = [];
@@ -1198,14 +1284,15 @@ async function savePhotoDate() {
     // The current view still updates if storage is unavailable.
   }
   renderSpaceNodes();
-  renderArchive();
   populateMonths();
+  renderArchive();
   currentDate.textContent = accessibleDate(selectedPhoto.date);
   status.textContent = '日期已保存：' + accessibleDate(photo.date);
 }
 
 function startDrag(event) {
   if (event.button !== 0) return;
+  cancelViewReset();
   event.preventDefault();
   dragging = true;
   dragMoved = false;
@@ -1261,7 +1348,7 @@ function endDrag(event) {
     const photo = photos.find(function (item) { return item.id === clickedPhotoButton.dataset.photoId; });
     if (photo) {
       suppressClickUntil = performance.now() + 350;
-      openPhoto(photo);
+      openPhoto(photo, clickedPhotoButton.querySelector('img'));
     }
   }
 }
@@ -1309,15 +1396,7 @@ initializePhotoWall();
 
 document.getElementById('show-all').addEventListener('click', function () { setView('archive'); });
 document.getElementById('show-space').addEventListener('click', function () { setView('space'); });
-document.getElementById('recenter').addEventListener('click', function () {
-  orientation = startOrientation.slice();
-  inertiaSpeed = 0;
-  lastCenterIndex = -1;
-  centerCandidate = -1;
-  zoom = 1;
-  applyStageTransform();
-  drawCarousel();
-});
+document.getElementById('recenter').addEventListener('click', resetSpaceView);
 document.getElementById('open-admin').addEventListener('click', function () { adminDialog.showModal(); });
 document.getElementById('open-admin').addEventListener('click', populateDateEditor);
 document.getElementById('date-photo-trigger').addEventListener('click', togglePhotoPicker);
@@ -1383,16 +1462,30 @@ document.getElementById('date-photo-preview-button').addEventListener('click', f
 document.getElementById('save-photo-date').addEventListener('click', savePhotoDate);
 document.getElementById('photo-upload').addEventListener('change', function (event) { previewLocalPhotos(event.target.files); });
 document.getElementById('add-photo-confirm').addEventListener('click', confirmLocalPhotos);
-monthFilter.addEventListener('change', function () {
-  const month = monthFilter.value;
-  archiveGrid.querySelectorAll('.archive-card').forEach(function (card) { card.hidden = month !== 'all' && card.dataset.month !== month; });
+monthFilter.addEventListener('click', function () { setMonthOptionsOpen(monthOptions.inert); });
+monthOptions.addEventListener('click', function (event) {
+  const option = event.target.closest('button[data-month]');
+  if (!option) return;
+  archiveMonth = option.dataset.month;
+  monthFilterLabel.textContent = option.textContent;
+  monthOptions.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', String(button === option)); });
+  monthFilter.focus();
+  setMonthOptionsOpen(false);
+  archiveGrid.querySelectorAll('.archive-card').forEach(function (card) { card.hidden = archiveMonth !== 'all' && card.dataset.month !== archiveMonth; });
   refreshRevealObserver();
   updateArchiveCount();
+});
+document.addEventListener('pointerdown', function (event) {
+  if (!monthOptions.inert && !monthFilter.parentElement.contains(event.target)) setMonthOptionsOpen(false);
+});
+monthFilter.parentElement.addEventListener('focusout', function (event) {
+  if (event.relatedTarget && !this.contains(event.relatedTarget)) setMonthOptionsOpen(false);
 });
 document.querySelectorAll('[data-close-dialog]').forEach(function (button) { button.addEventListener('click', function () { button.closest('dialog').close(); }); });
 document.querySelector('.dialog-prev').addEventListener('click', function () { stepDialog(-1); });
 document.querySelector('.dialog-next').addEventListener('click', function () { stepDialog(1); });
 photoDialog.addEventListener('close', function () {
+  if (photoEntrance) photoEntrance.cancel();
   if (!returnToAdminAfterPhoto) return;
   const selectedId = adminPhotoId;
   returnToAdminAfterPhoto = false;
@@ -1414,6 +1507,12 @@ photoDialog.addEventListener('close', function () {
 photoDialog.addEventListener('click', function (event) { if (event.target === photoDialog) photoDialog.close(); });
 document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') {
+    if (!monthOptions.inert && !adminDialog.open && !photoDialog.open) {
+      monthFilter.focus();
+      setMonthOptionsOpen(false);
+      event.preventDefault();
+      return;
+    }
     if (!document.getElementById('date-photo-menu').hidden) {
       closePhotoPicker(true);
       event.preventDefault();
@@ -1439,10 +1538,12 @@ viewport.addEventListener('selectstart', function (event) { event.preventDefault
 viewport.addEventListener('dragstart', function (event) { event.preventDefault(); });
 viewport.addEventListener('wheel', function (event) {
   event.preventDefault();
+  cancelViewReset();
   zoom = Math.min(1.12, Math.max(.88, zoom + (event.deltaY < 0 ? .025 : -.025)));
   applyStageTransform();
 }, { passive: false });
 window.addEventListener('resize', function () {
+  cancelViewReset();
   zoom = 1;
   applyStageTransform();
   drawCarousel();

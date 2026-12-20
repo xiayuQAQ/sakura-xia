@@ -10,9 +10,9 @@
     <meta property="og:title" content="Sakura Xia · 拾光追记">
     <meta property="og:description" content="Sakura Xia 的个人照片墙与影像档案。">
     <title>Sakura Xia · 拾光追记</title>
-    <link rel="stylesheet" href="./style.css?v=7">
+    <link rel="stylesheet" href="./style.css?v=8">
     <link rel="preload" as="image" href="./globe-thumbnails/Image_1769189408182_666.png.jpg" fetchpriority="high">
-    <script src="./app.js?v=8" defer></script>
+    <script src="./app.js?v=9" defer></script>
   </head>
   <body class="public-site">
     <header class="site-header">
@@ -64,10 +64,13 @@
       <section class="archive-view" id="archive-view" aria-label="全部照片" hidden>
         <div class="archive-bar">
           <div class="archive-title"><span class="eyebrow">COLLECTED MOMENTS</span><div><h2>影像档案</h2><span class="photo-count" id="photo-count">38 张</span></div></div>
-          <label class="month-select-wrap"><span class="sr-only">按月份查看照片</span>
-            <select id="month-filter" aria-label="按月份查看照片"><option value="all">全部月份</option></select>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
-          </label>
+          <div class="month-select-wrap">
+            <button id="month-filter" type="button" aria-expanded="false" aria-controls="month-options">
+              <span>时间筛选</span><strong id="month-filter-label">全部月份</strong>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+            </button>
+            <div id="month-options" class="month-options" role="group" aria-label="按月份查看照片" inert></div>
+          </div>
         </div>
         <div class="archive-grid" id="archive-grid"></div>
         <p class="archive-end" id="archive-end">— 时光在这里慢慢展开 —</p>
