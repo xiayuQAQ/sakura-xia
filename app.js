@@ -624,7 +624,7 @@ function drawCarousel() {
   for (const entry of ordered) {
     if (freeImageSlots <= 0) break;
     const { image, photo } = entry.item;
-    if (image.hasAttribute('src') || projected[entry.index].opacity < .12) continue;
+    if (image.hasAttribute('src') || projected[entry.index].opacity < .03) continue;
     image.decoding = 'async';
     setPhotoThumbnail(image, photo, photo.globeThumb);
     freeImageSlots -= 1;
@@ -640,7 +640,8 @@ function drawCarousel() {
     const item = point.item;
     const index = point.index;
     const button = item.button;
-    const targetOpacity = button.classList.contains('is-ready') && point.visible ? point.opacity : 0;
+    const imageReady = item.image.complete && item.image.naturalWidth > 0;
+    const targetOpacity = button.classList.contains('is-ready') && imageReady && point.visible ? point.opacity : 0;
     const smoothing = dragging ? .42 : .24;
     item.renderX = Number.isFinite(item.renderX) ? item.renderX + (point.x - item.renderX) * smoothing : point.x;
     item.renderY = Number.isFinite(item.renderY) ? item.renderY + (point.y - item.renderY) * smoothing : point.y;
