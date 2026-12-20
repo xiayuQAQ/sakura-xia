@@ -100,7 +100,6 @@ let dragVector = null;
 let dragStart = null;
 let inertiaAxis = [0, 0, 0];
 let inertiaSpeed = 0;
-let autoScrollPaused = false;
 let hoveredPhotoId = null;
 let lastCenterIndex = -1;
 let centerCandidate = -1;
@@ -371,11 +370,17 @@ function initGalaxyField() {
     { rx: .44, ry: .36, angle: .27, alpha: .24, rate: -.10 },
     { rx: .68, ry: .22, angle: .12, alpha: .16, rate: .08 }
   ];
-  const stars = Array.from({ length: 470 }, function (_, index) {
+  const stars = Array.from({ length: 300 }, function (_, index) {
     return {
       x: fieldRandom(), y: fieldRandom(), phase: fieldRandom() * Math.PI * 2,
-      alpha: .13 + fieldRandom() * .46, size: .65 + fieldRandom() * .65,
-      depth: index % 4 ? .12 : .6, glow: index % 13 === 0, flare: index % 83 === 0
+      alpha: .15 + fieldRandom() * .4, size: .65 + fieldRandom() * .65,
+      depth: index % 4 ? .12 : .6, glow: index % 12 === 0, flare: index % 67 === 0
+    };
+  });
+  const orbitingStars = Array.from({ length: 190 }, function (_, index) {
+    return {
+      thread: index % threads.length, t: fieldRandom(), phase: fieldRandom() * Math.PI * 2,
+      rate: .035 + fieldRandom() * .07, size: index % 13 ? .6 + fieldRandom() * .7 : 1.8 + fieldRandom()
     };
   });
   const halo = document.createElement('canvas');
@@ -430,6 +435,22 @@ function initGalaxyField() {
           context.drawImage(halo, x - 5, y - 5, 10, 10);
           context.fillRect(x - .55, y - .55, 1.1, 1.1);
         } else context.fillRect(x, y, star.size, star.size);
+      });
+      orbitingStars.forEach(function (star) {
+        const thread = threads[star.thread];
+        const angle = star.t * Math.PI * 2 + fieldClock * star.rate;
+        const x = Math.cos(angle) * fieldWidth * thread.rx;
+        const y = Math.sin(angle) * fieldHeight * thread.ry;
+        const tilt = thread.angle + .045 * Math.sin(fieldClock * .12 + star.thread);
+        const screenX = fieldWidth * .5 + dragX * .68 + x * Math.cos(tilt) - y * Math.sin(tilt);
+        const screenY = fieldHeight * .5 + dragY * .68 + y * Math.cos(tilt) + x * Math.sin(tilt);
+        context.globalAlpha = .3 + .5 * (.5 + .5 * Math.sin(fieldClock * .9 + star.phase));
+        if (star.size > 1.7) drawSparkle(screenX, screenY, star.size * 1.15);
+        else {
+          context.beginPath();
+          context.arc(screenX, screenY, star.size, 0, Math.PI * 2);
+          context.fill();
+        }
       });
       const cx = fieldWidth * .5 + dragX * .68;
       const cy = fieldHeight * .5 + dragY * .68;
@@ -723,7 +744,7 @@ function animateCarousel(now) {
         const angle = inertiaSpeed * elapsed / 2;
         orientation = multiplyQuaternion(quaternionFromAxisAngle(inertiaAxis, angle), orientation);
         inertiaSpeed *= Math.exp(-elapsed / 155);
-      } else if (!autoScrollPaused && !hoveredPhotoId && !document.hidden) {
+      } else if (!hoveredPhotoId && !document.hidden) {
         orientation = multiplyQuaternion(quaternionFromAxisAngle([0, 1, 0], elapsed * .000014), orientation);
       }
     }
@@ -1303,16 +1324,6 @@ document.getElementById('recenter').addEventListener('click', function () {
   zoom = 1;
   applyStageTransform();
   drawCarousel();
-});
-document.getElementById('pause-scroll').addEventListener('click', function () {
-  autoScrollPaused = !autoScrollPaused;
-  const button = document.getElementById('pause-scroll');
-  button.setAttribute('aria-label', autoScrollPaused ? '继续自动滚动' : '暂停自动滚动');
-  button.setAttribute('title', autoScrollPaused ? '继续自动滚动' : '暂停自动滚动');
-  button.classList.toggle('is-paused', autoScrollPaused);
-  button.innerHTML = autoScrollPaused
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6z" /></svg>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12M16 6v12" /> </svg>';
 });
 document.getElementById('open-admin').addEventListener('click', function () { adminDialog.showModal(); });
 document.getElementById('open-admin').addEventListener('click', populateDateEditor);
