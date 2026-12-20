@@ -57,7 +57,7 @@ let photos = localPhotoFiles.map(function (file, index) {
   return {
     id: 'local-photo-' + String(index + 1).padStart(2, '0'),
     src: source,
-    thumb: source,
+    thumb: './thumbnails/' + encodeURIComponent(file) + '.jpg',
     date: dateText,
     title: file.replace(/\.[^.]+$/, '').replace(/_/g, ' '),
     ratio: 'landscape'
@@ -397,7 +397,7 @@ function initGalaxyField() {
     if (!spaceView.hidden && !document.hidden) {
       fieldClock += elapsed;
       context.clearRect(0, 0, fieldWidth, fieldHeight);
-      const hue = 280 + (parseFloat(getComputedStyle(spaceView).getPropertyValue('--sky-hue')) || 0);
+      const hue = 280 + (lastSkyHue || 0);
       threads.forEach(function (thread) {
         context.beginPath();
         for (let index = 0; index <= 120; index += 1) {
@@ -436,7 +436,15 @@ function initGalaxyField() {
   window.requestAnimationFrame(frame);
 }
 
-function makePhotoButton(photo, extraClass) {
+function setPhotoThumbnail(image, photo) {
+  image.onerror = photo.thumb === photo.src ? null : function () {
+    image.onerror = null;
+    image.src = photo.src;
+  };
+  image.src = photo.thumb;
+}
+
+function makePhotoButton(photo, extraClass, isCover) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = extraClass;
@@ -446,10 +454,11 @@ function makePhotoButton(photo, extraClass) {
   const inner = document.createElement('span');
   inner.className = 'photo-inner';
   const image = document.createElement('img');
-  image.src = photo.thumb;
   image.alt = photo.title;
-  image.loading = 'lazy';
+  image.loading = isCover ? 'eager' : 'lazy';
+  if (isCover) image.fetchPriority = 'high';
   image.draggable = false;
+  setPhotoThumbnail(image, photo);
   const date = document.createElement('span');
   date.className = 'node-date';
   date.textContent = photo.date.slice(5).replace('-', ' / ');
@@ -523,7 +532,7 @@ function renderSpaceNodes() {
   lastCenterIndex = -1;
   spaceNodes = [];
   shown.forEach(function (photo, index) {
-    const button = makePhotoButton(photo, 'space-photo');
+    const button = makePhotoButton(photo, 'space-photo', index === 0);
     const ratio = photo.ratio === 'portrait' ? .5625 : photo.ratio === 'square' ? 1 : 1.7778;
     const point = spherePoints[index];
     const globeSize = .9 + seededRandom() * .2;
@@ -546,8 +555,6 @@ function drawCarousel() {
   const centerX = width / 2;
   const centerY = height * .49;
   const skyHue = Math.round((orientation[0] * 24 + orientation[1] * 32 + orientation[2] * 18) / 4) * 4;
-  spaceView.style.setProperty('--sky-drag-x', backgroundDragX.toFixed(2) + 'px');
-  spaceView.style.setProperty('--sky-drag-y', backgroundDragY.toFixed(2) + 'px');
   if (skyHue !== lastSkyHue) {
     spaceView.style.setProperty('--sky-hue', skyHue + 'deg');
     lastSkyHue = skyHue;
@@ -667,10 +674,16 @@ function drawCarousel() {
 function animateCarousel(now) {
   const elapsed = lastFrameTime ? Math.min(48, now - lastFrameTime) : 16;
   lastFrameTime = now;
-  const backgroundFollow = 1 - Math.exp(-elapsed / (dragging ? 55 : 420));
-  backgroundDragX += (backgroundTargetX - backgroundDragX) * backgroundFollow;
-  backgroundDragY += (backgroundTargetY - backgroundDragY) * backgroundFollow;
   if (!spaceView.hidden) {
+    if (backgroundDragX !== backgroundTargetX || backgroundDragY !== backgroundTargetY) {
+      const follow = 1 - Math.exp(-elapsed / (dragging ? 55 : 240));
+      const dx = backgroundTargetX - backgroundDragX;
+      const dy = backgroundTargetY - backgroundDragY;
+      backgroundDragX = Math.abs(dx) < .1 ? backgroundTargetX : backgroundDragX + dx * follow;
+      backgroundDragY = Math.abs(dy) < .1 ? backgroundTargetY : backgroundDragY + dy * follow;
+      spaceView.style.setProperty('--sky-drag-x', backgroundDragX.toFixed(2) + 'px');
+      spaceView.style.setProperty('--sky-drag-y', backgroundDragY.toFixed(2) + 'px');
+    }
     if (!dragging) {
       if (inertiaSpeed > .00001) {
         const angle = inertiaSpeed * elapsed / 2;
@@ -695,11 +708,11 @@ function renderArchive() {
     card.setAttribute('aria-label', '查看 ' + photo.date + ' 的照片：' + photo.title);
     const minHeight = photo.ratio === 'portrait' ? 270 : (photo.ratio === 'square' ? 210 : 148);
     const image = document.createElement('img');
-    image.src = photo.thumb;
     image.alt = photo.title;
     image.loading = 'lazy';
     image.draggable = false;
     image.style.minHeight = minHeight + 'px';
+    setPhotoThumbnail(image, photo);
     const caption = document.createElement('figcaption');
     const date = document.createElement('time');
     date.textContent = photo.date.replace(/-/g, ' / ');
@@ -764,7 +777,7 @@ function updateDatePhotoPreview(photo) {
     preview.hidden = true;
     return;
   }
-  preview.src = photo.thumb;
+  setPhotoThumbnail(preview, photo);
   preview.alt = '所选照片预览：' + photo.title;
   preview.hidden = false;
 }
@@ -778,18 +791,12 @@ function setView(view) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     refreshRevealObserver();
   } else {
-    const loader = document.getElementById('wall-loader');
-    if (loader) {
-      loader.hidden = false;
-      loader.classList.remove('is-hidden');
-    }
     window.scrollTo({ top: 0, behavior: 'instant' });
     orientation = startOrientation.slice();
     inertiaSpeed = 0;
     zoom = 1;
     applyStageTransform();
     drawCarousel();
-    hideWallLoaderWhenReady();
   }
 }
 
@@ -973,7 +980,7 @@ function renderPhotoPickerOptions() {
     button.setAttribute('aria-selected', selected ? 'true' : 'false');
     button.setAttribute('aria-label', '选择照片 ' + photo.title + '，日期 ' + accessibleDate(photo.date));
     button.tabIndex = selected || (!select.value && index === 0) ? 0 : -1;
-    image.src = photo.thumb;
+    setPhotoThumbnail(image, photo);
     image.alt = '';
     image.loading = 'lazy';
     copy.className = 'photo-option-copy';
@@ -1230,27 +1237,22 @@ async function initializePhotoWall() {
 
 function hideWallLoaderWhenReady() {
   const loader = document.getElementById('wall-loader');
-  const center = spaceNodes.find(function (item) { return item.photo.id === selectedPhoto.id; });
-  const image = center && center.button.querySelector('img');
-  if (!loader || !image) {
-    if (loader) loader.classList.add('is-hidden');
-    return;
+  const image = nodes.querySelector('img');
+  const timeout = window.setTimeout(finish, 8000);
+  if (!image || image.complete) finish();
+  else {
+    image.addEventListener('load', finish);
+    image.addEventListener('error', finish);
   }
-  const minimumDisplay = new Promise(function (resolve) { window.setTimeout(resolve, 420); });
-  const imageReady = typeof image.decode === 'function'
-    ? image.decode().catch(function () {})
-    : new Promise(function (resolve) {
-        if (image.complete) resolve();
-        else {
-          image.addEventListener('load', resolve, { once: true });
-          image.addEventListener('error', resolve, { once: true });
-        }
-      });
-  const fallback = new Promise(function (resolve) { window.setTimeout(resolve, 10000); });
-  Promise.race([Promise.all([minimumDisplay, imageReady]), fallback]).then(function () {
+
+  function finish() {
+    window.clearTimeout(timeout);
+    if (image) {
+      image.removeEventListener('load', finish);
+      image.removeEventListener('error', finish);
+    }
     loader.classList.add('is-hidden');
-    window.setTimeout(function () { loader.hidden = true; }, 550);
-  });
+  }
 }
 
 initializePhotoWall();
