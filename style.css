@@ -255,7 +255,7 @@ body:not(.archive-mode) .wall-heading { display: none; }
   .wall-heading h1 { font-size: 22px; }
   .orbit { height: 300px; }
   .orbit-two { height: 220px; }
-  .current-date { bottom: 26px; gap: 8px; }
+  .current-date { bottom: 26px; left: 16px; gap: 8px; transform: none; }
   .current-date span { width: 18px; }
   .current-date time { font-size: 11px; }
   .wall-controls { right: 16px; bottom: 14px; gap: 8px; }
